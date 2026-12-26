@@ -36,7 +36,7 @@ jobs:
             libxcb-devel \
             libxkbcommon-devel \
             libxkbcommon-x11-devel \
-            libwayland-devel \
+            wayland-devel \
             mesa-libGL-devel \
             libEGL-devel
 
