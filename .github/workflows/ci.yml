@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fedora-x86_64:
+    name: Fedora x86_64
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:42
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          dnf install -y \
+            gcc \
+            gcc-c++ \
+            curl \
+            file \
+            tar \
+            gzip \
+            pkgconf-pkg-config \
+            libX11-devel \
+            libXcursor-devel \
+            libXrandr-devel \
+            libXi-devel \
+            libxcb-devel \
+            libxkbcommon-devel \
+            libxkbcommon-x11-devel \
+            libwayland-devel \
+            mesa-libGL-devel \
+            libEGL-devel
+
+      - name: Install Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" component add rustfmt clippy
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Build release
+        run: cargo build --release --locked
+
+      - name: Verify executable
+        run: |
+          test "$(uname -m)" = "x86_64"
+          test -x target/release/wected
+          file target/release/wected
+
+      - name: Package executable
+        run: |
+          mkdir -p dist
+          cp target/release/wected dist/wected-linux-x86_64-fedora
+          chmod +x dist/wected-linux-x86_64-fedora
+          tar -czf dist/wected-linux-x86_64-fedora.tar.gz -C dist wected-linux-x86_64-fedora
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: wected-linux-x86_64-fedora
+          path: |
+            dist/wected-linux-x86_64-fedora
+            dist/wected-linux-x86_64-fedora.tar.gz
+          if-no-files-found: error
+          retention-days: 14
