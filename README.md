@@ -30,3 +30,10 @@ Eksport do PNG/JPEG zostanie dodany w kolejnych iteracjach.
 cargo test
 cargo clippy --all-targets -- -D warnings
 ```
+
+## Plik dla Fedory
+
+Workflow **CI** buduje wersję release w kontenerze Fedora 42 dla architektury x86_64. Po zakończeniu pracy można pobrać artifact **`wected-linux-x86_64-fedora`** z zakładki **Actions** konkretnego uruchomienia workflow. Artifact zawiera:
+
+- `wected-linux-x86_64-fedora` — surowy plik wykonywalny,
+- `wected-linux-x86_64-fedora.tar.gz` — archiwum z tym samym plikiem i zachowanym bitem wykonywalności.
