@@ -225,7 +225,8 @@ impl SvgDocument {
         })
     }
 
-    pub fn add_rect(&mut self, rect: Rect) -> Result<(), String> {
+    pub fn add_rect_with_style(&mut self, rect: Rect, style: &Style) -> Result<(), String> {
+        validate_style(style)?;
         if rect.width <= 0.0 || rect.height <= 0.0 {
             return Err("Rectangle must have a positive size".to_string());
         }
@@ -235,13 +236,15 @@ impl SvgDocument {
         set_attribute(&mut element, "y", format_number(rect.y));
         set_attribute(&mut element, "width", format_number(rect.width));
         set_attribute(&mut element, "height", format_number(rect.height));
-        set_attribute(&mut element, "fill", "#000000");
-        set_attribute(&mut element, "stroke", "none");
+        set_attribute(&mut element, "fill", style.fill.trim());
+        set_attribute(&mut element, "stroke", style.stroke.trim());
+        set_attribute(&mut element, "stroke-width", style.stroke_width.trim());
         root.children.push(XMLNode::Element(element));
         self.replace_root(root)
     }
 
-    pub fn add_ellipse(&mut self, rect: Rect) -> Result<(), String> {
+    pub fn add_ellipse_with_style(&mut self, rect: Rect, style: &Style) -> Result<(), String> {
+        validate_style(style)?;
         if rect.width <= 0.0 || rect.height <= 0.0 {
             return Err("Ellipse must have a positive size".to_string());
         }
@@ -255,13 +258,20 @@ impl SvgDocument {
         );
         set_attribute(&mut element, "rx", format_number(rect.width / 2.0));
         set_attribute(&mut element, "ry", format_number(rect.height / 2.0));
-        set_attribute(&mut element, "fill", "#000000");
-        set_attribute(&mut element, "stroke", "none");
+        set_attribute(&mut element, "fill", style.fill.trim());
+        set_attribute(&mut element, "stroke", style.stroke.trim());
+        set_attribute(&mut element, "stroke-width", style.stroke_width.trim());
         root.children.push(XMLNode::Element(element));
         self.replace_root(root)
     }
 
-    pub fn add_line(&mut self, start: Point, end: Point) -> Result<(), String> {
+    pub fn add_line_with_style(
+        &mut self,
+        start: Point,
+        end: Point,
+        style: &Style,
+    ) -> Result<(), String> {
+        validate_style(style)?;
         if start == end {
             return Err("Line must have a non-zero length".to_string());
         }
@@ -271,14 +281,15 @@ impl SvgDocument {
         set_attribute(&mut element, "y1", format_number(start.y));
         set_attribute(&mut element, "x2", format_number(end.x));
         set_attribute(&mut element, "y2", format_number(end.y));
-        set_attribute(&mut element, "fill", "none");
-        set_attribute(&mut element, "stroke", "#000000");
-        set_attribute(&mut element, "stroke-width", "2");
+        set_attribute(&mut element, "fill", style.fill.trim());
+        set_attribute(&mut element, "stroke", style.stroke.trim());
+        set_attribute(&mut element, "stroke-width", style.stroke_width.trim());
         root.children.push(XMLNode::Element(element));
         self.replace_root(root)
     }
 
-    pub fn add_path(&mut self, points: &[Point]) -> Result<(), String> {
+    pub fn add_path_with_style(&mut self, points: &[Point], style: &Style) -> Result<(), String> {
+        validate_style(style)?;
         if points.len() < 2 {
             return Err("Path must contain at least two points".to_string());
         }
@@ -297,9 +308,9 @@ impl SvgDocument {
         let mut root = self.root.clone();
         let mut element = new_svg_element(&root, "path");
         set_attribute(&mut element, "d", data);
-        set_attribute(&mut element, "fill", "none");
-        set_attribute(&mut element, "stroke", "#000000");
-        set_attribute(&mut element, "stroke-width", "2");
+        set_attribute(&mut element, "fill", style.fill.trim());
+        set_attribute(&mut element, "stroke", style.stroke.trim());
+        set_attribute(&mut element, "stroke-width", style.stroke_width.trim());
         set_attribute(&mut element, "stroke-linecap", "round");
         set_attribute(&mut element, "stroke-linejoin", "round");
         root.children.push(XMLNode::Element(element));
@@ -357,14 +368,7 @@ impl SvgDocument {
     }
 
     pub fn set_style(&mut self, id: &str, style: &Style) -> Result<(), String> {
-        let width = style
-            .stroke_width
-            .trim()
-            .parse::<f32>()
-            .map_err(|_| "Stroke width must be a number".to_string())?;
-        if !width.is_finite() || width < 0.0 {
-            return Err("Stroke width must be a non-negative number".to_string());
-        }
+        validate_style(style)?;
         let shape = self.find_shape(id)?.clone();
         let mut root = self.root.clone();
         let element = find_element_mut(&mut root, &shape.element_path)?;
@@ -559,6 +563,18 @@ fn new_svg_element(parent: &Element, name: &str) -> Element {
     element.namespace = parent.namespace.clone();
     element.prefix = parent.prefix.clone();
     element
+}
+
+fn validate_style(style: &Style) -> Result<(), String> {
+    let width = style
+        .stroke_width
+        .trim()
+        .parse::<f32>()
+        .map_err(|_| "Stroke width must be a number".to_string())?;
+    if !width.is_finite() || width < 0.0 {
+        return Err("Stroke width must be a non-negative number".to_string());
+    }
+    Ok(())
 }
 
 fn set_attribute(element: &mut Element, name: &str, value: impl Into<String>) {
@@ -793,14 +809,38 @@ mod tests {
     #[test]
     fn adds_a_shape_and_reopens_the_document() {
         let mut document = SvgDocument::new(200.0, 100.0).unwrap();
+        let style = Style {
+            fill: "#123456".to_string(),
+            stroke: "#abcdef".to_string(),
+            stroke_width: "2".to_string(),
+        };
         document
-            .add_rect(Rect::new(10.0, 20.0, 30.0, 40.0).unwrap())
+            .add_rect_with_style(Rect::new(10.0, 20.0, 30.0, 40.0).unwrap(), &style)
             .unwrap();
         assert_eq!(document.shapes().len(), 1);
         let xml = document.to_xml().unwrap();
         let reopened = SvgDocument::from_xml(&xml).unwrap();
         assert_eq!(reopened.shapes().len(), 1);
         assert_eq!(reopened.shapes()[0].kind, ShapeKind::Rect);
+        let style = reopened.style(&reopened.shapes()[0].id).unwrap();
+        assert_eq!(style.fill, "#123456");
+        assert_eq!(style.stroke, "#abcdef");
+        assert_eq!(style.stroke_width, "2");
+    }
+
+    #[test]
+    fn changes_the_color_of_an_existing_shape() {
+        let mut document = SvgDocument::from_xml(BASIC_SVG).unwrap();
+        let style = Style {
+            fill: "#00ff00".to_string(),
+            stroke: "#0000ff".to_string(),
+            stroke_width: "3".to_string(),
+        };
+        document.set_style("box", &style).unwrap();
+        let saved_style = document.style("box").unwrap();
+        assert_eq!(saved_style.fill, "#00ff00");
+        assert_eq!(saved_style.stroke, "#0000ff");
+        assert_eq!(saved_style.stroke_width, "3");
     }
 
     #[test]

@@ -1,4 +1,5 @@
 mod app;
+mod color;
 mod document;
 
 fn main() -> eframe::Result<()> {

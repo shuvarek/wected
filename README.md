@@ -17,6 +17,7 @@ W górnym panelu podaj ścieżkę istniejącego pliku SVG i kliknij **Otwórz**.
 - wybieranie i przesuwanie obiektów, również wewnątrz grup z transformacjami,
 - dodawanie prostokątów, elips, linii i odręcznych ścieżek,
 - zmiana wypełnienia, obrysu i grubości obrysu,
+- zawsze widoczne kontrolki koloru dla nowych figur oraz synchronizacja z zaznaczoną figurą,
 - usuwanie wybranych obiektów,
 - powiększanie, pomniejszanie i przesuwanie widoku środkowym przyciskiem myszy.
 
