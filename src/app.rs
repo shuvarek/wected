@@ -1,3 +1,4 @@
+use crate::color::ColorEditor;
 use crate::document::{Point, Rect, ShapeKind, Style, SvgDocument};
 use eframe::egui::{self, Color32, Pos2, Rect as EguiRect, Sense, Stroke, Vec2};
 
@@ -41,8 +42,8 @@ pub struct WectedApp {
     status: String,
     tool: Tool,
     selected_id: Option<String>,
-    style_fill: String,
-    style_stroke: String,
+    fill_color: ColorEditor,
+    stroke_color: ColorEditor,
     style_width: String,
     zoom: f32,
     pan: Vec2,
@@ -61,8 +62,8 @@ impl WectedApp {
             status: "Otwórz istniejący plik SVG lub utwórz nowy dokument.".to_string(),
             tool: Tool::Select,
             selected_id: None,
-            style_fill: "#000000".to_string(),
-            style_stroke: "none".to_string(),
+            fill_color: ColorEditor::new("#000000"),
+            stroke_color: ColorEditor::new("#000000"),
             style_width: "1".to_string(),
             zoom: 1.0,
             pan: Vec2::ZERO,
@@ -122,22 +123,30 @@ impl WectedApp {
         self.selected_id = id.clone();
         if let Some(id) = id {
             if let Some(style) = self.document.style(&id) {
-                self.style_fill = style.fill;
-                self.style_stroke = style.stroke;
+                self.fill_color = ColorEditor::new(&style.fill);
+                self.stroke_color = ColorEditor::new(&style.stroke);
                 self.style_width = style.stroke_width;
             }
         }
     }
 
+    fn current_style(&self) -> Style {
+        Style {
+            fill: self.fill_color.value().to_string(),
+            stroke: self.stroke_color.value().to_string(),
+            stroke_width: self.style_width.clone(),
+        }
+    }
+
     fn apply_style(&mut self) {
+        if !self.fill_color.is_valid() || !self.stroke_color.is_valid() {
+            self.status = "Najpierw popraw nieprawidłową wartość koloru.".to_string();
+            return;
+        }
         let Some(id) = self.selected_id.clone() else {
             return;
         };
-        let style = Style {
-            fill: self.style_fill.clone(),
-            stroke: self.style_stroke.clone(),
-            stroke_width: self.style_width.clone(),
-        };
+        let style = self.current_style();
         let result = self.document.set_style(&id, &style);
         self.finish_edit(result, "Zapisano styl obiektu.");
     }
@@ -205,20 +214,29 @@ impl WectedApp {
     }
 
     fn create_from_draft(&mut self, draft: &Draft) -> Result<(), String> {
+        if !self.fill_color.is_valid() || !self.stroke_color.is_valid() {
+            return Err("Najpierw popraw nieprawidłową wartość koloru.".to_string());
+        }
+        let style = self.current_style();
+        let mut stroke_style = style.clone();
+        stroke_style.fill = "none".to_string();
         match draft.tool {
             Tool::Rect => self
                 .document
-                .add_rect(Rect::from_points(draft.start, draft.current)),
+                .add_rect_with_style(Rect::from_points(draft.start, draft.current), &style),
             Tool::Ellipse => self
                 .document
-                .add_ellipse(Rect::from_points(draft.start, draft.current)),
-            Tool::Line => self.document.add_line(draft.start, draft.current),
+                .add_ellipse_with_style(Rect::from_points(draft.start, draft.current), &style),
+            Tool::Line => {
+                self.document
+                    .add_line_with_style(draft.start, draft.current, &stroke_style)
+            }
             Tool::Path => {
                 let mut points = draft.points.clone();
                 if points.last() != Some(&draft.current) {
                     points.push(draft.current);
                 }
-                self.document.add_path(&points)
+                self.document.add_path_with_style(&points, &stroke_style)
             }
             Tool::Select => Ok(()),
         }
@@ -358,7 +376,19 @@ impl WectedApp {
         }
 
         if let Some(draft) = &self.draft {
-            let stroke = Stroke::new(1.5_f32, Color32::from_rgb(30, 120, 255));
+            let fill = if self.fill_color.none() {
+                Color32::TRANSPARENT
+            } else {
+                let rgb = self.fill_color.rgb();
+                Color32::from_rgb(rgb[0], rgb[1], rgb[2])
+            };
+            let stroke_color = if self.stroke_color.none() {
+                Color32::TRANSPARENT
+            } else {
+                let rgb = self.stroke_color.rgb();
+                Color32::from_rgb(rgb[0], rgb[1], rgb[2])
+            };
+            let stroke = Stroke::new(1.5_f32, stroke_color);
             match draft.tool {
                 Tool::Rect | Tool::Ellipse => {
                     let bounds = Rect::from_points(draft.start, draft.current);
@@ -367,11 +397,11 @@ impl WectedApp {
                         bounds.x + bounds.width,
                         bounds.y + bounds.height,
                     ));
-                    painter.rect_stroke(
-                        EguiRect::from_min_max(top_left, bottom_right),
-                        0.0,
-                        stroke,
-                    );
+                    let preview_rect = EguiRect::from_min_max(top_left, bottom_right);
+                    if draft.tool == Tool::Rect {
+                        painter.rect_filled(preview_rect, 0.0, fill);
+                    }
+                    painter.rect_stroke(preview_rect, 0.0, stroke);
                 }
                 Tool::Line => {
                     painter
@@ -446,6 +476,33 @@ impl eframe::App for WectedApp {
                     self.pan = Vec2::ZERO;
                 }
                 ui.separator();
+                ui.heading(if self.selected_id.is_some() {
+                    "Kolory zaznaczonej figury"
+                } else {
+                    "Kolory rysowania"
+                });
+                let fill_changed = match self.fill_color.show(ui, "Wypełnienie") {
+                    Ok(changed) => changed,
+                    Err(error) => {
+                        self.status = error;
+                        false
+                    }
+                };
+                let stroke_changed = match self.stroke_color.show(ui, "Obrys") {
+                    Ok(changed) => changed,
+                    Err(error) => {
+                        self.status = error;
+                        false
+                    }
+                };
+                if (fill_changed || stroke_changed)
+                    && self.fill_color.is_valid()
+                    && self.stroke_color.is_valid()
+                {
+                    self.apply_style();
+                }
+                ui.label("Te wartości są używane przy rysowaniu nowych figur.");
+                ui.separator();
                 if let Some(id) = self.selected_id.clone() {
                     let kind = self
                         .document
@@ -455,10 +512,6 @@ impl eframe::App for WectedApp {
                         .map(|shape| shape.kind)
                         .unwrap_or(ShapeKind::Path);
                     ui.label(format!("Wybrano: {}", kind.label()));
-                    ui.label("Wypełnienie (np. #ff0000 lub none):");
-                    ui.text_edit_singleline(&mut self.style_fill);
-                    ui.label("Obrys:");
-                    ui.text_edit_singleline(&mut self.style_stroke);
                     ui.label("Grubość obrysu:");
                     ui.text_edit_singleline(&mut self.style_width);
                     if ui.button("Zastosuj styl").clicked() {
