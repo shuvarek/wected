@@ -10,6 +10,22 @@ permissions:
   contents: read
 
 jobs:
+  node-lts:
+    name: Node.js LTS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+
+      - name: Check Node.js
+        run: node --version
+
   fedora-x86_64:
     name: Fedora x86_64
     runs-on: ubuntu-latest
@@ -40,15 +56,6 @@ jobs:
             wayland-devel \
             mesa-libGL-devel \
             libEGL-devel
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          check-latest: true
-
-      - name: Check Node.js
-        run: node --version
 
       - name: Install Rust
         run: |

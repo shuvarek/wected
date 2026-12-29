@@ -37,7 +37,7 @@ cargo clippy --all-targets -- -D warnings
 
 ## Node.js
 
-Aplikacja nie wymaga Node.js do samego uruchomienia. Workflow CI używa najnowszej stabilnej wersji LTS wskazanej przez `.nvmrc`.
+Aplikacja nie wymaga Node.js do samego uruchomienia ani do builda Fedory. Osobne zadanie CI sprawdza najnowszą stabilną wersję LTS Node wskazaną przez `.nvmrc` na Ubuntu.
 
 ## Plik dla Fedory
 
