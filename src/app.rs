@@ -1,5 +1,5 @@
 use crate::color::ColorEditor;
-use crate::document::{Point, Rect, ShapeKind, Style, SvgDocument};
+use crate::document::{LayerDirection, Point, Rect, ShapeKind, Style, SvgDocument};
 use eframe::egui::{self, Color32, Pos2, Rect as EguiRect, Sense, Stroke, Vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,6 +158,22 @@ impl WectedApp {
         let result = self.document.delete_shape(&id);
         self.selected_id = None;
         self.finish_edit(result, "Usunięto obiekt.");
+    }
+
+    fn move_selected_layer(&mut self, direction: LayerDirection) {
+        let Some(id) = self.selected_id.clone() else {
+            return;
+        };
+        match self.document.move_layer(&id, direction) {
+            Ok(true) => {
+                self.texture_dirty = true;
+                self.status = "Zmieniono kolejność elementów SVG.".to_string();
+            }
+            Ok(false) => {
+                self.status = "Element jest już na tej krawędzi kolejności.".to_string();
+            }
+            Err(error) => self.status = error,
+        }
     }
 
     fn finish_edit(&mut self, result: Result<(), String>, success: &str) {
@@ -512,6 +528,23 @@ impl eframe::App for WectedApp {
                         .map(|shape| shape.kind)
                         .unwrap_or(ShapeKind::Path);
                     ui.label(format!("Wybrano: {}", kind.label()));
+                    ui.label("Kolejność warstw:");
+                    ui.horizontal(|ui| {
+                        if ui.button("Wyżej").clicked() {
+                            self.move_selected_layer(LayerDirection::Forward);
+                        }
+                        if ui.button("Niżej").clicked() {
+                            self.move_selected_layer(LayerDirection::Backward);
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button("Najwyżej").clicked() {
+                            self.move_selected_layer(LayerDirection::Front);
+                        }
+                        if ui.button("Najniżej").clicked() {
+                            self.move_selected_layer(LayerDirection::Back);
+                        }
+                    });
                     ui.label("Grubość obrysu:");
                     ui.text_edit_singleline(&mut self.style_width);
                     if ui.button("Zastosuj styl").clicked() {

@@ -15,6 +15,7 @@ W górnym panelu podaj ścieżkę istniejącego pliku SVG i kliknij **Otwórz**.
 - otwieranie i zapisywanie istniejących plików SVG,
 - podgląd renderowany przez `resvg`,
 - wybieranie i przesuwanie obiektów, również wewnątrz grup z transformacjami,
+- przenoszenie zaznaczonego elementu wyżej, niżej, na górę lub na dół kolejności SVG,
 - dodawanie prostokątów, elips, linii i odręcznych ścieżek,
 - zmiana wypełnienia, obrysu i grubości obrysu,
 - zawsze widoczne kontrolki koloru dla nowych figur oraz synchronizacja z zaznaczoną figurą,
@@ -22,6 +23,8 @@ W górnym panelu podaj ścieżkę istniejącego pliku SVG i kliknij **Otwórz**.
 - powiększanie, pomniejszanie i przesuwanie widoku środkowym przyciskiem myszy.
 
 Edytowalne są podstawowe elementy `rect`, `ellipse`, `line`, `path`, `polygon` i `polyline`. Inne elementy XML są zachowywane podczas zapisu, ale nie są edytowalne w tym MVP. Pełna obsługa zaawansowanych stylów, tekstu i obrazów rastrowych nie jest celem tego wydania.
+
+Kolejność elementów w SVG określa widoczność: późniejsze elementy są rysowane wyżej. Przyciski warstw zmieniają tę kolejność bez dodawania numeracji, metadanych lub grup. Działają w ramach tego samego rodzica XML, więc dla elementów zagnieżdżonych w grupach zmieniają kolejność wewnątrz tej grupy.
 
 Eksport do PNG/JPEG zostanie dodany w kolejnych iteracjach.
 
@@ -31,6 +34,10 @@ Eksport do PNG/JPEG zostanie dodany w kolejnych iteracjach.
 cargo test
 cargo clippy --all-targets -- -D warnings
 ```
+
+## Node.js
+
+Aplikacja nie wymaga Node.js do samego uruchomienia. Workflow CI używa najnowszej stabilnej wersji LTS wskazanej przez `.nvmrc`.
 
 ## Plik dla Fedory
 

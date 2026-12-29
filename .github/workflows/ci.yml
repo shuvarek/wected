@@ -17,7 +17,16 @@ jobs:
       image: fedora:42
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+
+      - name: Check Node.js
+        run: node --version
 
       - name: Install system dependencies
         run: |
@@ -72,7 +81,7 @@ jobs:
           tar -czf dist/wected-linux-x86_64-fedora.tar.gz -C dist wected-linux-x86_64-fedora
 
       - name: Upload executable
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wected-linux-x86_64-fedora
           path: |

@@ -97,6 +97,14 @@ impl ShapeKind {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayerDirection {
+    Forward,
+    Backward,
+    Front,
+    Back,
+}
+
 #[derive(Clone, Debug)]
 pub struct Shape {
     pub id: String,
@@ -330,6 +338,45 @@ impl SvgDocument {
         }
         parent.children.remove(*index);
         self.replace_root(root)
+    }
+
+    pub fn move_layer(&mut self, id: &str, direction: LayerDirection) -> Result<bool, String> {
+        let shape = self.find_shape(id)?.clone();
+        let (index, parent_path) = shape
+            .element_path
+            .split_last()
+            .ok_or_else(|| "Cannot reorder the SVG root".to_string())?;
+        let mut root = self.root.clone();
+        let parent = find_element_mut(&mut root, parent_path)?;
+        let element_indices: Vec<usize> = parent
+            .children
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| matches!(node, XMLNode::Element(_)))
+            .map(|(index, _)| index)
+            .collect();
+        let position = element_indices
+            .iter()
+            .position(|&candidate| candidate == *index)
+            .ok_or_else(|| "Shape is not an element sibling".to_string())?;
+        let target_position = match direction {
+            LayerDirection::Forward => position
+                .checked_add(1)
+                .filter(|&next| next < element_indices.len()),
+            LayerDirection::Backward => position.checked_sub(1),
+            LayerDirection::Front => element_indices.len().checked_sub(1),
+            LayerDirection::Back => Some(0),
+        };
+        let Some(target_position) = target_position else {
+            return Ok(false);
+        };
+        if target_position == position {
+            return Ok(false);
+        }
+        let target_index = element_indices[target_position];
+        parent.children.swap(*index, target_index);
+        self.replace_root(root)?;
+        Ok(true)
     }
 
     pub fn move_shape(&mut self, id: &str, dx: f32, dy: f32) -> Result<(), String> {
@@ -773,6 +820,18 @@ mod tests {
 
     const BASIC_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80" viewBox="0 0 100 80"><metadata>keep me</metadata><rect id="box" x="10" y="10" width="20" height="15" fill="#ff0000"/><text x="1" y="2">label</text></svg>"##;
 
+    fn root_ids(document: &SvgDocument) -> Vec<String> {
+        document
+            .root
+            .children
+            .iter()
+            .filter_map(|node| {
+                let element = node.as_element()?;
+                element.attributes.get("id").cloned()
+            })
+            .collect()
+    }
+
     #[test]
     fn parses_editable_shapes_and_preserves_other_elements() {
         let document = SvgDocument::from_xml(BASIC_SVG).unwrap();
@@ -841,6 +900,29 @@ mod tests {
         assert_eq!(saved_style.fill, "#00ff00");
         assert_eq!(saved_style.stroke, "#0000ff");
         assert_eq!(saved_style.stroke_width, "3");
+    }
+
+    #[test]
+    fn reorders_svg_elements_without_adding_layer_metadata() {
+        let source = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect id="a" width="10" height="10"/><metadata>keep</metadata><rect id="b" width="10" height="10"/><rect id="c" width="10" height="10"/></svg>"##;
+        let mut document = SvgDocument::from_xml(source).unwrap();
+
+        assert!(document.move_layer("b", LayerDirection::Forward).unwrap());
+        assert_eq!(root_ids(&document).join(","), "a,c,b");
+        assert!(document
+            .to_xml()
+            .unwrap()
+            .contains("<metadata>keep</metadata>"));
+
+        assert!(document.move_layer("b", LayerDirection::Backward).unwrap());
+        assert_eq!(root_ids(&document).join(","), "a,b,c");
+
+        assert!(document.move_layer("a", LayerDirection::Front).unwrap());
+        assert_eq!(root_ids(&document).join(","), "c,b,a");
+
+        assert!(document.move_layer("a", LayerDirection::Back).unwrap());
+        assert_eq!(root_ids(&document).join(","), "a,b,c");
+        assert!(!document.move_layer("a", LayerDirection::Back).unwrap());
     }
 
     #[test]
