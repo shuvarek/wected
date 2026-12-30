@@ -81,19 +81,16 @@ jobs:
           test -x target/release/wected
           file target/release/wected
 
-      - name: Package executable
+      - name: Prepare executable
         run: |
           mkdir -p dist
           cp target/release/wected dist/wected-linux-x86_64-fedora
           chmod +x dist/wected-linux-x86_64-fedora
-          tar -czf dist/wected-linux-x86_64-fedora.tar.gz -C dist wected-linux-x86_64-fedora
 
       - name: Upload executable
         uses: actions/upload-artifact@v7
         with:
           name: wected-linux-x86_64-fedora
-          path: |
-            dist/wected-linux-x86_64-fedora
-            dist/wected-linux-x86_64-fedora.tar.gz
+          path: dist/wected-linux-x86_64-fedora
           if-no-files-found: error
           retention-days: 14
