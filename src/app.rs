@@ -270,7 +270,8 @@ impl WectedApp {
         let style = self.current_style();
         let mut stroke_style = style.clone();
         stroke_style.fill = "none".to_string();
-        match draft.tool {
+        let previous_shape_count = self.document.shapes().len();
+        let result = match draft.tool {
             Tool::Rect => self
                 .document
                 .add_rect_with_style(Rect::from_points(draft.start, draft.current), &style),
@@ -289,7 +290,12 @@ impl WectedApp {
                 self.document.add_path_with_style(&points, &stroke_style)
             }
             Tool::Select => Ok(()),
+        };
+        if result.is_ok() && self.document.shapes().len() > previous_shape_count {
+            let id = self.document.shapes().last().map(|shape| shape.id.clone());
+            self.select_shape(id);
         }
+        result
     }
 
     fn show_canvas(&mut self, ui: &mut egui::Ui) {
