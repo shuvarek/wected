@@ -45,6 +45,7 @@ pub struct WectedApp {
     fill_color: ColorEditor,
     stroke_color: ColorEditor,
     style_width: String,
+    geometry: Rect,
     zoom: f32,
     pan: Vec2,
     texture: Option<egui::TextureHandle>,
@@ -65,6 +66,12 @@ impl WectedApp {
             fill_color: ColorEditor::new("#000000"),
             stroke_color: ColorEditor::new("#000000"),
             style_width: "1".to_string(),
+            geometry: Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 100.0,
+            },
             zoom: 1.0,
             pan: Vec2::ZERO,
             texture: None,
@@ -128,6 +135,19 @@ impl WectedApp {
                 self.style_width = style.stroke_width;
             }
         }
+        self.sync_geometry_from_selected();
+    }
+
+    fn sync_geometry_from_selected(&mut self) {
+        if let Some(bounds) = self.selected_id.as_ref().and_then(|id| {
+            self.document
+                .shapes()
+                .iter()
+                .find(|shape| &shape.id == id)
+                .and_then(|shape| shape.bounds)
+        }) {
+            self.geometry = bounds;
+        }
     }
 
     fn current_style(&self) -> Style {
@@ -149,6 +169,20 @@ impl WectedApp {
         let style = self.current_style();
         let result = self.document.set_style(&id, &style);
         self.finish_edit(result, "Zapisano styl obiektu.");
+    }
+
+    fn apply_geometry(&mut self) {
+        let Some(id) = self.selected_id.clone() else {
+            return;
+        };
+        match self.document.set_bounds(&id, self.geometry) {
+            Ok(()) => {
+                self.texture_dirty = true;
+                self.status = "Zapisano geometrię obiektu.".to_string();
+                self.sync_geometry_from_selected();
+            }
+            Err(error) => self.status = error,
+        }
     }
 
     fn delete_selected(&mut self) {
@@ -336,6 +370,7 @@ impl WectedApp {
                 if dx.abs() > 0.001 || dy.abs() > 0.001 {
                     let result = self.document.move_shape(&drag.id, dx, dy);
                     self.finish_edit(result, "Przesunięto obiekt.");
+                    self.sync_geometry_from_selected();
                 }
             }
             if let Some(draft) = self.draft.take() {
@@ -459,6 +494,49 @@ impl eframe::App for WectedApp {
                     self.save_file();
                 }
             });
+        });
+
+        eframe::egui::TopBottomPanel::top("geometry_bar").show(context, |ui| {
+            let enabled = self.selected_id.is_some();
+            let mut geometry_changed = false;
+            ui.horizontal(|ui| {
+                ui.label(if enabled {
+                    "Geometria zaznaczonej figury:"
+                } else {
+                    "Geometria (zaznacz figurę):"
+                });
+                ui.label("X:");
+                geometry_changed |= ui
+                    .add_enabled(
+                        enabled,
+                        egui::DragValue::new(&mut self.geometry.x).speed(1.0),
+                    )
+                    .changed();
+                ui.label("Y:");
+                geometry_changed |= ui
+                    .add_enabled(
+                        enabled,
+                        egui::DragValue::new(&mut self.geometry.y).speed(1.0),
+                    )
+                    .changed();
+                ui.label("Szerokość:");
+                geometry_changed |= ui
+                    .add_enabled(
+                        enabled,
+                        egui::DragValue::new(&mut self.geometry.width).speed(1.0),
+                    )
+                    .changed();
+                ui.label("Wysokość:");
+                geometry_changed |= ui
+                    .add_enabled(
+                        enabled,
+                        egui::DragValue::new(&mut self.geometry.height).speed(1.0),
+                    )
+                    .changed();
+            });
+            if geometry_changed {
+                self.apply_geometry();
+            }
         });
 
         eframe::egui::SidePanel::left("tool_panel")

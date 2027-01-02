@@ -414,6 +414,83 @@ impl SvgDocument {
         self.replace_root(root)
     }
 
+    pub fn set_bounds(&mut self, id: &str, bounds: Rect) -> Result<(), String> {
+        if !bounds.x.is_finite()
+            || !bounds.y.is_finite()
+            || !bounds.width.is_finite()
+            || !bounds.height.is_finite()
+            || bounds.width <= 0.0
+            || bounds.height <= 0.0
+        {
+            return Err("Bounds must have finite coordinates and positive size".to_string());
+        }
+        let shape = self.find_shape(id)?.clone();
+        let current = shape
+            .bounds
+            .ok_or_else(|| "Shape has no readable bounds".to_string())?;
+        if current.width <= 0.0 || current.height <= 0.0 {
+            return Err("Cannot resize a shape with zero width or height".to_string());
+        }
+        let absolute = self
+            .tree
+            .node_by_id(id)
+            .ok_or_else(|| "Shape is not renderable".to_string())?
+            .abs_transform();
+        let absolute = Mat::from_transform(absolute);
+        let element = find_element(&self.root, &shape.element_path)?;
+        let local = local_transform(element)?;
+        let mut root = self.root.clone();
+
+        if absolute.is_identity()
+            && local.is_identity()
+            && matches!(shape.kind, ShapeKind::Rect | ShapeKind::Ellipse)
+        {
+            let element = find_element_mut(&mut root, &shape.element_path)?;
+            match shape.kind {
+                ShapeKind::Rect => {
+                    set_attribute(element, "x", format_number(bounds.x));
+                    set_attribute(element, "y", format_number(bounds.y));
+                    set_attribute(element, "width", format_number(bounds.width));
+                    set_attribute(element, "height", format_number(bounds.height));
+                }
+                ShapeKind::Ellipse => {
+                    set_attribute(element, "cx", format_number(bounds.x + bounds.width / 2.0));
+                    set_attribute(element, "cy", format_number(bounds.y + bounds.height / 2.0));
+                    set_attribute(element, "rx", format_number(bounds.width / 2.0));
+                    set_attribute(element, "ry", format_number(bounds.height / 2.0));
+                }
+                _ => return Err("Unsupported shape geometry".to_string()),
+            }
+            return self.replace_root(root);
+        }
+
+        let local_inverse = local
+            .inverse()
+            .ok_or_else(|| "Shape has a singular transform".to_string())?;
+        let parent = absolute.multiply(local_inverse);
+        let parent_inverse = parent
+            .inverse()
+            .ok_or_else(|| "Shape has a singular parent transform".to_string())?;
+        let canvas_transform = Mat::translation(bounds.x, bounds.y)
+            .multiply(Mat {
+                a: bounds.width / current.width,
+                d: bounds.height / current.height,
+                ..Mat::identity()
+            })
+            .multiply(Mat::translation(-current.x, -current.y));
+        let new_local = parent_inverse
+            .multiply(canvas_transform)
+            .multiply(parent)
+            .multiply(local);
+        let element = find_element_mut(&mut root, &shape.element_path)?;
+        if new_local.is_identity() {
+            element.attributes.remove("transform");
+        } else {
+            set_attribute(element, "transform", new_local.to_svg());
+        }
+        self.replace_root(root)
+    }
+
     pub fn set_style(&mut self, id: &str, style: &Style) -> Result<(), String> {
         validate_style(style)?;
         let shape = self.find_shape(id)?.clone();
@@ -832,6 +909,25 @@ mod tests {
             .collect()
     }
 
+    fn assert_rect_near(actual: Rect, expected: Rect) {
+        assert!(
+            (actual.x - expected.x).abs() < 0.05,
+            "x: {actual:?} != {expected:?}"
+        );
+        assert!(
+            (actual.y - expected.y).abs() < 0.05,
+            "y: {actual:?} != {expected:?}"
+        );
+        assert!(
+            (actual.width - expected.width).abs() < 0.05,
+            "width: {actual:?} != {expected:?}"
+        );
+        assert!(
+            (actual.height - expected.height).abs() < 0.05,
+            "height: {actual:?} != {expected:?}"
+        );
+    }
+
     #[test]
     fn parses_editable_shapes_and_preserves_other_elements() {
         let document = SvgDocument::from_xml(BASIC_SVG).unwrap();
@@ -923,6 +1019,51 @@ mod tests {
         assert!(document.move_layer("a", LayerDirection::Back).unwrap());
         assert_eq!(root_ids(&document).join(","), "a,b,c");
         assert!(!document.move_layer("a", LayerDirection::Back).unwrap());
+    }
+
+    #[test]
+    fn sets_rectangle_bounds_and_rejects_invalid_size() {
+        let mut document = SvgDocument::from_xml(BASIC_SVG).unwrap();
+        let expected = Rect::new(30.0, 40.0, 50.0, 60.0).unwrap();
+        document.set_bounds("box", expected).unwrap();
+        assert_rect_near(document.shapes()[0].bounds.unwrap(), expected);
+        let element = find_element(&document.root, &document.shapes()[0].element_path).unwrap();
+        assert_eq!(element.attributes.get("x").map(String::as_str), Some("30"));
+        assert_eq!(element.attributes.get("y").map(String::as_str), Some("40"));
+        assert_eq!(
+            element.attributes.get("width").map(String::as_str),
+            Some("50")
+        );
+        assert_eq!(
+            element.attributes.get("height").map(String::as_str),
+            Some("60")
+        );
+        assert!(document
+            .set_bounds("box", Rect::new(0.0, 0.0, 0.0, 10.0).unwrap())
+            .is_err());
+    }
+
+    #[test]
+    fn sets_ellipse_bounds() {
+        let source = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><ellipse id="ellipse" cx="20" cy="30" rx="10" ry="5"/></svg>"##;
+        let mut document = SvgDocument::from_xml(source).unwrap();
+        let expected = Rect::new(40.0, 50.0, 30.0, 20.0).unwrap();
+        document.set_bounds("ellipse", expected).unwrap();
+        assert_rect_near(document.shapes()[0].bounds.unwrap(), expected);
+        let element = find_element(&document.root, &document.shapes()[0].element_path).unwrap();
+        assert_eq!(element.attributes.get("cx").map(String::as_str), Some("55"));
+        assert_eq!(element.attributes.get("cy").map(String::as_str), Some("60"));
+        assert_eq!(element.attributes.get("rx").map(String::as_str), Some("15"));
+        assert_eq!(element.attributes.get("ry").map(String::as_str), Some("10"));
+    }
+
+    #[test]
+    fn sets_bounds_inside_a_transformed_group() {
+        let source = r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><g transform="translate(10 20)"><rect id="box" x="1" y="2" width="3" height="4"/></g></svg>"##;
+        let mut document = SvgDocument::from_xml(source).unwrap();
+        let expected = Rect::new(50.0, 60.0, 6.0, 8.0).unwrap();
+        document.set_bounds("box", expected).unwrap();
+        assert_rect_near(document.shapes()[0].bounds.unwrap(), expected);
     }
 
     #[test]
