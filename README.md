@@ -41,7 +41,4 @@ Aplikacja nie wymaga Node.js do samego uruchomienia ani do builda Fedory. Osobne
 
 ## Plik dla Fedory
 
-Workflow **CI** buduje wersję release w kontenerze Fedora 42 dla architektury x86_64. Po zakończeniu pracy można pobrać artifact **`wected-linux-x86_64-fedora`** z zakładki **Actions** konkretnego uruchomienia workflow. Artifact zawiera:
-
-- `wected-linux-x86_64-fedora` — surowy plik wykonywalny,
-- `wected-linux-x86_64-fedora.tar.gz` — archiwum z tym samym plikiem i zachowanym bitem wykonywalności.
+Workflow **CI** buduje wersję release w kontenerze Fedora 42 dla architektury x86_64. Po zakończeniu pracy można pobrać artifact **`wected-linux-x86_64-fedora`** z zakładki **Actions** konkretnego uruchomienia workflow. Artifact zawiera tylko surowy plik wykonywalny **`wected-linux-x86_64-fedora`**, bez archiwum `tar.gz`.
