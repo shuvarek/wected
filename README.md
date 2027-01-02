@@ -15,6 +15,7 @@ W górnym panelu podaj ścieżkę istniejącego pliku SVG i kliknij **Otwórz**.
 - otwieranie i zapisywanie istniejących plików SVG,
 - podgląd renderowany przez `resvg`,
 - wybieranie i przesuwanie obiektów, również wewnątrz grup z transformacjami,
+- górny pasek do edycji X, Y, szerokości i wysokości zaznaczonej figury,
 - przenoszenie zaznaczonego elementu wyżej, niżej, na górę lub na dół kolejności SVG,
 - dodawanie prostokątów, elips, linii i odręcznych ścieżek,
 - zmiana wypełnienia, obrysu i grubości obrysu,
